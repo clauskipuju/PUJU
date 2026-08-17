@@ -1,0 +1,215 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function conversationData(conversationId) {
+      return get(
+        /databases/$(database)/documents/conversations/$(conversationId)
+      ).data;
+    }
+
+    function isConversationParticipantById(conversationId) {
+      let data = conversationData(conversationId);
+      return isSignedIn() &&
+        (request.auth.uid == data.ownerId ||
+         request.auth.uid == data.tenantId);
+    }
+
+    function isConversationParticipantData(data) {
+      return isSignedIn() &&
+        (request.auth.uid == data.ownerId ||
+         request.auth.uid == data.tenantId);
+    }
+
+    function immutableConversationKeys() {
+      return request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.tenantId == resource.data.tenantId &&
+        request.resource.data.houseId == resource.data.houseId;
+    }
+
+    function userData() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data;
+    }
+
+    function isOwnerOrAgent() {
+      let role = userData().get('role', '');
+      return role == 'Mmiliki wa Nyumba' || role == 'Dalali';
+    }
+
+    function requestTenantId(requestId) {
+      return get(
+        /databases/$(database)/documents/requests/$(requestId)
+      ).data.tenantId;
+    }
+
+    function isValidOfferNotification() {
+      return isOwnerOrAgent() &&
+        request.resource.data.type == 'offer' &&
+        request.resource.data.requestId is string &&
+        request.resource.data.userId == requestTenantId(request.resource.data.requestId) &&
+        request.resource.data.userId != request.auth.uid;
+    }
+
+    // =================================================
+    // USERS
+    // =================================================
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSelf(userId);
+      allow update: if isSelf(userId);
+      allow delete: if false;
+    }
+
+    // =================================================
+    // HOUSES
+    // =================================================
+
+    match /houses/{houseId} {
+      allow read: if true;
+      allow create: if isSignedIn() &&
+        isOwnerOrAgent() &&
+        request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isSignedIn() &&
+        isOwnerOrAgent() &&
+        resource.data.ownerId == request.auth.uid;
+    }
+
+    // =================================================
+    // FAVORITES
+    // =================================================
+
+    match /favorites/{favoriteId} {
+      allow read: if isSignedIn() &&
+        resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid;
+      allow delete: if isSignedIn() &&
+        resource.data.userId == request.auth.uid;
+      allow update: if false;
+    }
+
+    // =================================================
+    // REQUESTS
+    // =================================================
+
+    match /requests/{requestId} {
+      allow read: if isSignedIn() && (
+        resource.data.tenantId == request.auth.uid ||
+        isOwnerOrAgent()
+      );
+      allow create: if isSignedIn() &&
+        request.resource.data.tenantId == request.auth.uid;
+      allow update: if isSignedIn() &&
+        resource.data.tenantId == request.auth.uid;
+      allow delete: if isSignedIn() && (
+        resource.data.tenantId == request.auth.uid ||
+        isOwnerOrAgent()
+      );
+    }
+
+    // =================================================
+    // REQUEST RESPONSES / OFFERS
+    // =================================================
+
+    match /requestResponses/{responseId} {
+      allow read: if isSignedIn() &&
+        (resource.data.tenantId == request.auth.uid ||
+         resource.data.ownerId == request.auth.uid);
+      allow create, update: if isSignedIn() &&
+        isOwnerOrAgent() &&
+        request.resource.data.ownerId == request.auth.uid;
+      allow delete: if isSignedIn() &&
+        (resource.data.tenantId == request.auth.uid ||
+         resource.data.ownerId == request.auth.uid);
+    }
+
+    // =================================================
+    // REVIEWS
+    // =================================================
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isSignedIn() &&
+        resource.data.userId == request.auth.uid;
+    }
+
+    // =================================================
+    // NOTIFICATIONS
+    // =================================================
+
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() &&
+        resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn() &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == resource.data.userId;
+      allow create: if isSignedIn() && (
+        request.resource.data.userId == request.auth.uid ||
+        isValidOfferNotification()
+      );
+      allow delete: if false;
+    }
+
+    // =================================================
+    // CONVERSATIONS
+    // =================================================
+
+    match /conversations/{conversationId} {
+      allow read: if isConversationParticipantData(resource.data);
+
+      allow create: if isSignedIn() &&
+        isConversationParticipantData(request.resource.data) &&
+        request.resource.data.houseId is string &&
+        request.resource.data.ownerId is string &&
+        request.resource.data.tenantId is string &&
+        request.resource.data.ownerId != request.resource.data.tenantId;
+
+      allow update: if isConversationParticipantData(resource.data) &&
+        immutableConversationKeys() &&
+        isConversationParticipantData(request.resource.data);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isConversationParticipantById(conversationId);
+
+        allow create: if isConversationParticipantById(conversationId) &&
+          request.resource.data.senderId == request.auth.uid &&
+          (
+            request.resource.data.receiverId ==
+              conversationData(conversationId).ownerId ||
+            request.resource.data.receiverId ==
+              conversationData(conversationId).tenantId
+          ) &&
+          request.resource.data.receiverId != request.auth.uid &&
+          request.resource.data.houseId ==
+            conversationData(conversationId).houseId;
+
+        allow update: if isConversationParticipantById(conversationId) &&
+          (
+            resource.data.senderId == request.auth.uid ||
+            resource.data.receiverId == request.auth.uid
+          ) &&
+          request.resource.data.senderId == resource.data.senderId &&
+          request.resource.data.receiverId == resource.data.receiverId &&
+          request.resource.data.houseId == resource.data.houseId;
+
+        allow delete: if false;
+      }
+    }
+  }
+}

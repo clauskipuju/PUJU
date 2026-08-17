@@ -1,0 +1,35 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function conversationDoc(conversationId) {
+      return firestore.get(
+        /databases/(default)/documents/conversations/$(conversationId)
+      );
+    }
+
+    function isConversationParticipant(conversationId) {
+      return request.auth != null &&
+        conversationDoc(conversationId).data != null &&
+        (
+          request.auth.uid ==
+            conversationDoc(conversationId).data.ownerId ||
+          request.auth.uid ==
+            conversationDoc(conversationId).data.tenantId
+        );
+    }
+
+    match /chat-images/{conversationId}/{fileName} {
+      allow read: if isConversationParticipant(conversationId);
+
+      allow write: if isConversationParticipant(conversationId) &&
+        request.resource.size < 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
