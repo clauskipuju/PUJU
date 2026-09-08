@@ -9,23 +9,47 @@ service firebase.storage {
       );
     }
 
+    function isEmailVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function hasTenantCounterparty(data) {
+      return data.get('tenantId', '') is string &&
+        data.get('tenantId', '').size() > 0;
+    }
+
+    function hasAgentCounterparty(data) {
+      return data.get('agentId', '') is string &&
+        data.get('agentId', '').size() > 0;
+    }
+
     function isConversationParticipant(conversationId) {
+      let data = conversationDoc(conversationId).data;
       return request.auth != null &&
-        conversationDoc(conversationId).data != null &&
+        data != null &&
         (
-          request.auth.uid ==
-            conversationDoc(conversationId).data.ownerId ||
-          request.auth.uid ==
-            conversationDoc(conversationId).data.tenantId
+          request.auth.uid == data.ownerId ||
+          (hasTenantCounterparty(data) && request.auth.uid == data.tenantId) ||
+          (hasAgentCounterparty(data) && request.auth.uid == data.agentId)
         );
     }
 
-    match /chat-images/{conversationId}/{fileName} {
-      allow read: if isConversationParticipant(conversationId);
-
-      allow write: if isConversationParticipant(conversationId) &&
+    function isSafeChatImage() {
+      return request.resource.size > 0 &&
         request.resource.size < 10 * 1024 * 1024 &&
-        request.resource.contentType.matches('image/.*');
+        request.resource.contentType.matches('image/(jpeg|jpg|png|webp|gif)');
+    }
+
+    match /chat-images/{conversationId}/{fileName} {
+      allow get: if isConversationParticipant(conversationId) &&
+        isEmailVerified();
+
+      allow create: if isConversationParticipant(conversationId) &&
+        isEmailVerified() &&
+        isSafeChatImage();
+
+      allow update: if false;
+      allow delete: if false;
     }
 
     match /{allPaths=**} {

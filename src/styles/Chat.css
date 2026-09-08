@@ -1,0 +1,391 @@
+.puju-chat-page {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 8% -8%, rgba(37, 99, 235, 0.16), transparent 32%),
+    radial-gradient(circle at 92% 8%, rgba(124, 58, 237, 0.10), transparent 30%),
+    linear-gradient(180deg, #e8eefc 0%, #f5f7fa 42%, #eef2ff 100%);
+  padding: var(--puju-page-padding);
+  box-sizing: border-box;
+}
+
+.puju-chat-container {
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.puju-chat-app {
+  margin-top: 16px;
+  background: #0b1220;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+}
+
+.puju-chat-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, #111827, #172554);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.puju-chat-header-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.puju-chat-header-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.puju-chat-header-name {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.puju-chat-header-house {
+  margin-top: 3px;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.puju-chat-header-house-aside {
+  color: #94a3b8;
+  font-size: 12px;
+  text-align: right;
+  max-width: 180px;
+  flex: 0 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.puju-chat-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.puju-chat-menu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--puju-touch);
+  height: var(--puju-touch);
+  min-width: var(--puju-touch);
+  min-height: var(--puju-touch);
+  border: none;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+  font-size: 20px;
+}
+
+.puju-chat-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--puju-touch);
+  min-height: var(--puju-touch);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  text-decoration: none;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.puju-chat-back:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.puju-chat-messages {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.puju-chat-bubble-wrap {
+  max-width: 78%;
+  min-width: 45px;
+}
+
+.puju-chat-thumb-btn {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 80px;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  border-radius: 12px;
+}
+
+.puju-chat-thumb-btn:last-child {
+  margin-bottom: 0;
+}
+
+.puju-chat-thumb {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(72vw, 280px);
+  max-height: 240px;
+  object-fit: contain;
+  object-position: center;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.puju-chat-thumb-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.puju-chat-thumb-btn:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.puju-chat-image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(2, 6, 23, 0.96);
+  color: #f8fafc;
+  overscroll-behavior: none;
+  touch-action: none;
+  opacity: 0.55;
+  transition: opacity 160ms ease;
+}
+
+.puju-chat-image-viewer.is-open {
+  opacity: 1;
+}
+
+.puju-chat-image-viewer-stage {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 76px 56px 28px;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.puju-chat-image-viewer-stage.is-panning {
+  cursor: grabbing;
+}
+
+.puju-chat-image-viewer-photo {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  transform-origin: center center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.puju-chat-image-viewer-photo.is-motion {
+  transition: transform 180ms ease;
+}
+
+.puju-chat-image-viewer-toolbar {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(10px);
+}
+
+.puju-chat-image-viewer-btn,
+.puju-chat-image-viewer-nav {
+  width: var(--puju-touch);
+  height: var(--puju-touch);
+  min-width: var(--puju-touch);
+  min-height: var(--puju-touch);
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.puju-chat-image-viewer-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.puju-chat-image-viewer-btn:focus-visible,
+.puju-chat-image-viewer-nav:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.puju-chat-image-viewer-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  transform: translateY(-50%);
+  font-size: 28px;
+}
+
+.puju-chat-image-viewer-nav--prev {
+  left: max(8px, env(safe-area-inset-left));
+}
+
+.puju-chat-image-viewer-nav--next {
+  right: max(8px, env(safe-area-inset-right));
+}
+
+.puju-chat-composer {
+  padding: 12px 14px 14px;
+  background: #111827;
+  border-top: 1px solid rgba(255,255,255,0.07);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.puju-chat-composer-file {
+  margin-bottom: 8px;
+  color: #93c5fd;
+  font-size: 12px;
+  padding: 0 5px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.puju-chat-composer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  background: #0b1220;
+  border: 1px solid #263244;
+  border-radius: 16px;
+  padding: 6px 7px 6px 12px;
+}
+
+@media (max-width: 768px) {
+  .puju-chat-page {
+    padding: 8px;
+  }
+
+  .puju-chat-app {
+    margin-top: 10px;
+    border-radius: 16px;
+  }
+
+  .puju-chat-bubble-wrap {
+    max-width: 88%;
+  }
+
+  .puju-chat-thumb {
+    max-width: min(78vw, 260px);
+    max-height: 220px;
+  }
+
+  .puju-chat-image-viewer-stage {
+    padding: 70px 12px 20px;
+  }
+
+  .puju-chat-messages {
+    max-height: calc(100dvh - 230px);
+    min-height: 260px;
+  }
+
+  .puju-chat-header {
+    gap: 8px;
+    padding: 12px 10px;
+  }
+
+  .puju-chat-header-house-aside {
+    display: none;
+  }
+
+  .puju-chat-header-name {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 390px) {
+  .puju-chat-header {
+    gap: 6px;
+    padding: 10px 8px;
+  }
+
+  .puju-chat-header-avatar {
+    width: 40px;
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .puju-chat-bubble-wrap {
+    max-width: 92%;
+  }
+
+  .puju-chat-composer {
+    padding: 10px 8px 12px;
+  }
+}

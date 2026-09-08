@@ -17,23 +17,81 @@ service cloud.firestore {
       ).data;
     }
 
+    function hasTenantCounterparty(data) {
+      return data.tenantId is string && data.tenantId.size() > 0;
+    }
+
+    function hasAgentCounterparty(data) {
+      return data.agentId is string && data.agentId.size() > 0;
+    }
+
     function isConversationParticipantById(conversationId) {
       let data = conversationData(conversationId);
-      return isSignedIn() &&
-        (request.auth.uid == data.ownerId ||
-         request.auth.uid == data.tenantId);
+      return isConversationParticipantData(data);
     }
 
     function isConversationParticipantData(data) {
       return isSignedIn() &&
-        (request.auth.uid == data.ownerId ||
-         request.auth.uid == data.tenantId);
+        (
+          request.auth.uid == data.ownerId ||
+          (hasTenantCounterparty(data) && request.auth.uid == data.tenantId) ||
+          (hasAgentCounterparty(data) && request.auth.uid == data.agentId)
+        );
+    }
+
+    function conversationCounterpartiesValid(data) {
+      return data.ownerId is string &&
+        data.ownerId.size() > 0 &&
+        data.participantType in ['tenant', 'agent'] &&
+        (
+          (
+            data.participantType == 'tenant' &&
+            hasTenantCounterparty(data) &&
+            !hasAgentCounterparty(data) &&
+            data.ownerId != data.tenantId
+          ) ||
+          (
+            data.participantType == 'agent' &&
+            hasAgentCounterparty(data) &&
+            !hasTenantCounterparty(data) &&
+            data.ownerId != data.agentId
+          )
+        );
+    }
+
+    function conversationMatchesCanonicalId(conversationId, data) {
+      return (
+        data.participantType == 'tenant' &&
+        conversationId == data.houseId + '__' + data.ownerId + '__' + data.tenantId
+      ) || (
+        data.participantType == 'agent' &&
+        conversationId == data.houseId + '__' + data.ownerId + '__agent__' + data.agentId
+      );
+    }
+
+    function conversationHouseOwnerMatches(data) {
+      return exists(/databases/$(database)/documents/houses/$(data.houseId)) &&
+        get(/databases/$(database)/documents/houses/$(data.houseId)).data.ownerId == data.ownerId;
+    }
+
+    function conversationCreatedAtPreserved() {
+      return !('createdAt' in resource.data) ||
+        request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function conversationLastMessageTimeAllowed() {
+      return !('lastMessageTime' in resource.data) ||
+        request.resource.data.lastMessageTime == resource.data.lastMessageTime ||
+        request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastMessage']);
     }
 
     function immutableConversationKeys() {
       return request.resource.data.ownerId == resource.data.ownerId &&
-        request.resource.data.tenantId == resource.data.tenantId &&
-        request.resource.data.houseId == resource.data.houseId;
+        request.resource.data.houseId == resource.data.houseId &&
+        request.resource.data.get('tenantId', '') == resource.data.get('tenantId', '') &&
+        request.resource.data.get('agentId', '') == resource.data.get('agentId', '') &&
+        request.resource.data.get('participantType', 'tenant') ==
+          resource.data.get('participantType', 'tenant');
     }
 
     function userData() {
@@ -47,18 +105,123 @@ service cloud.firestore {
       return role == 'Mmiliki wa Nyumba' || role == 'Dalali';
     }
 
-    function requestTenantId(requestId) {
-      return get(
-        /databases/$(database)/documents/requests/$(requestId)
-      ).data.tenantId;
+    function listingIsApproved(houseData) {
+      return !houseData.keys().hasAny(['moderationStatus']) ||
+        houseData.moderationStatus == 'approved';
     }
 
     function isValidOfferNotification() {
-      return isOwnerOrAgent() &&
+      let reqId = request.resource.data.requestId;
+      let houseId = request.resource.data.houseId;
+      let tenantId = request.resource.data.userId;
+      let responseId = reqId + '_' + request.auth.uid;
+      let req = get(/databases/$(database)/documents/requests/$(reqId)).data;
+      let house = get(/databases/$(database)/documents/houses/$(houseId)).data;
+      let offer = get(
+        /databases/$(database)/documents/requestResponses/$(responseId)
+      ).data;
+      return isVerifiedActive() &&
+        isOwnerOrAgent() &&
         request.resource.data.type == 'offer' &&
-        request.resource.data.requestId is string &&
-        request.resource.data.userId == requestTenantId(request.resource.data.requestId) &&
-        request.resource.data.userId != request.auth.uid;
+        reqId is string &&
+        reqId.size() > 0 &&
+        houseId is string &&
+        houseId.size() > 0 &&
+        tenantId is string &&
+        tenantId.size() > 0 &&
+        tenantId != request.auth.uid &&
+        req.tenantId == tenantId &&
+        house.ownerId == request.auth.uid &&
+        listingIsApproved(house) &&
+        house.region == req.region &&
+        offer.ownerId == request.auth.uid &&
+        offer.tenantId == tenantId &&
+        offer.requestId == reqId &&
+        offer.houseId == houseId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.admin == true &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function accountStatusValue() {
+      return userData().get('accountStatus', 'active');
+    }
+
+    function isAccountActive() {
+      return isSignedIn() &&
+        (accountStatusValue() == 'active' || accountStatusValue() == '');
+    }
+
+    function isVerifiedActive() {
+      return isAccountActive() && isEmailVerified();
+    }
+
+    function userLockedFieldsUnchanged() {
+      return request.resource.data.get('uid', '') == resource.data.get('uid', '') &&
+        request.resource.data.get('email', '') == resource.data.get('email', '') &&
+        request.resource.data.get('role', '') == resource.data.get('role', '') &&
+        request.resource.data.get('accountStatus', resource.data.get('accountStatus', 'active')) ==
+          resource.data.get('accountStatus', 'active');
+    }
+
+    function isAllowedProductRole(role) {
+      return role == 'Mpangaji' ||
+        role == 'Mmiliki wa Nyumba' ||
+        role == 'Dalali';
+    }
+
+    function ownerLockedModerationUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['moderationDecision', 'moderationReviewedAt', 'moderationReviewedBy', 'moderationAdminNote']);
+    }
+
+    function adminListingUpdateAllowed() {
+      return isAdmin() &&
+        request.auth.uid != resource.data.ownerId &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.moderationStatus in ['pending', 'approved', 'rejected', 'flagged', 'removed'] &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['moderationStatus', 'moderationReason', 'moderationCategories', 'moderationSource', 'moderatedAt', 'moderatedBy', 'moderationDecision', 'moderationReviewedAt', 'moderationReviewedBy', 'moderationAdminNote']);
+    }
+
+    function listingContentChanged() {
+      return request.resource.data.get('title', '') != resource.data.get('title', '') ||
+        request.resource.data.get('description', '') != resource.data.get('description', '') ||
+        request.resource.data.get('type', '') != resource.data.get('type', '') ||
+        request.resource.data.get('street', '') != resource.data.get('street', '') ||
+        request.resource.data.get('ward', '') != resource.data.get('ward', '') ||
+        request.resource.data.get('district', '') != resource.data.get('district', '') ||
+        request.resource.data.get('region', '') != resource.data.get('region', '') ||
+        request.resource.data.get('landmarks', '') != resource.data.get('landmarks', '') ||
+        request.resource.data.get('images', []) != resource.data.get('images', []);
+    }
+
+    function nextListingModerationStatus() {
+      return request.resource.data.get(
+        'moderationStatus',
+        resource.data.get('moderationStatus', 'approved')
+      );
+    }
+
+    function listingModerationUpdateAllowed() {
+      let next = nextListingModerationStatus();
+      let prev = resource.data.get('moderationStatus', 'approved');
+      return ownerLockedModerationUnchanged() && (
+        listingContentChanged()
+          ? next in ['pending', 'rejected', 'flagged']
+          : (
+              (next == 'approved' && prev == 'approved') ||
+              next == 'pending' ||
+              next == prev
+            )
+      );
     }
 
     // =================================================
@@ -66,24 +229,283 @@ service cloud.firestore {
     // =================================================
 
     match /users/{userId} {
-      allow read: if isSignedIn();
-      allow create: if isSelf(userId);
-      allow update: if isSelf(userId);
+      allow get: if isSelf(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSelf(userId) &&
+        request.resource.data.uid == userId &&
+        isAllowedProductRole(request.resource.data.get('role', '')) &&
+        request.resource.data.get('accountStatus', 'active') in ['active', ''];
+      allow update: if isSelf(userId) &&
+        isAccountActive() &&
+        userLockedFieldsUnchanged() &&
+        !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['accountStatus', 'uid', 'email', 'role', 'suspendedAt', 'suspendedBy', 'removedAt', 'removedBy', 'statusUpdatedAt', 'accountStatusReason', 'suspensionReason']) &&
+        (
+          isEmailVerified() ||
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['language', 'activeSessionId', 'online', 'lastSeen', 'latestListingsSeenAt'])
+        );
       allow delete: if false;
+    }
+
+    match /userPublic/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSelf(userId) &&
+        request.resource.data.keys().hasOnly(['uid', 'fullName', 'role', 'photo']) &&
+        request.resource.data.uid == userId &&
+        isAllowedProductRole(request.resource.data.role);
+      allow update: if isSelf(userId) &&
+        isEmailVerified() &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['fullName', 'photo']);
+      allow delete: if false;
+    }
+
+    match /adminActivity/{activityId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() &&
+        request.resource.data.adminUid == request.auth.uid &&
+        request.resource.data.action in [
+          'USER_VIEWED',
+          'PROPERTY_VIEWED',
+          'PROPERTY_APPROVED',
+          'PROPERTY_REJECTED',
+          'PROPERTY_FLAGGED',
+          'REPORT_VIEWED',
+          'REPORT_RESOLVED',
+          'REPORT_DISMISSED'
+        ] &&
+        request.resource.data.targetUserId is string;
+      allow update, delete: if false;
+    }
+
+    // Audit logs stay Functions/Admin SDK only. In-app broadcasts may be
+    // created by a verified admin custom-claim token with a locked shape.
+    // Normal users still cannot write broadcasts or notify other users.
+    match /adminAudit/{auditId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    function isAdminInAppBroadcastCreate() {
+      let keysOk =
+        request.resource.data.keys().hasOnly([
+          'adminUid', 'title', 'message', 'type', 'recipient', 'recipientScope',
+          'recipientCount', 'inAppCount', 'status', 'createdAt'
+        ]) ||
+        request.resource.data.keys().hasOnly([
+          'adminUid', 'title', 'message', 'type', 'recipient', 'recipientScope',
+          'recipientCount', 'inAppCount', 'status', 'createdAt', 'recipientIds'
+        ]);
+      return isAdmin() &&
+        keysOk &&
+        request.resource.data.adminUid == request.auth.uid &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() > 0 &&
+        request.resource.data.title.size() <= 80 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 500 &&
+        request.resource.data.type in ['info', 'success', 'warning', 'important'] &&
+        request.resource.data.status == 'sent' &&
+        request.resource.data.recipientCount is number &&
+        request.resource.data.recipientCount >= 0 &&
+        request.resource.data.inAppCount is number &&
+        request.resource.data.inAppCount == request.resource.data.recipientCount &&
+        request.resource.data.createdAt is timestamp &&
+        (
+          !('recipientIds' in request.resource.data) ||
+          (
+            request.resource.data.recipientIds is list &&
+            request.resource.data.recipientIds.size() == request.resource.data.recipientCount &&
+            request.resource.data.recipientIds.size() <= 400
+          )
+        ) &&
+        (
+          (
+            request.resource.data.recipient == 'all' &&
+            request.resource.data.recipientScope == 'all_users'
+          ) ||
+          (
+            request.resource.data.recipient == 'owner' &&
+            request.resource.data.recipientScope == 'owners'
+          ) ||
+          (
+            request.resource.data.recipient == 'tenant' &&
+            request.resource.data.recipientScope == 'tenants'
+          ) ||
+          (
+            request.resource.data.recipient == 'agent' &&
+            request.resource.data.recipientScope == 'agents'
+          )
+        );
+    }
+
+    function isAdminInAppBroadcastUpdate() {
+      return isAdmin() &&
+        request.resource.data.adminUid == resource.data.adminUid &&
+        request.resource.data.recipient == resource.data.recipient &&
+        request.resource.data.recipientScope == resource.data.recipientScope &&
+        request.resource.data.recipientCount == resource.data.recipientCount &&
+        request.resource.data.inAppCount == resource.data.inAppCount &&
+        request.resource.data.status == resource.data.status &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.get('recipientIds', []) == resource.data.get('recipientIds', []) &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() > 0 &&
+        request.resource.data.title.size() <= 80 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 500 &&
+        request.resource.data.type in ['info', 'success', 'warning', 'important'] &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['title', 'message', 'type', 'updatedAt', 'updatedBy']) &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        request.resource.data.updatedAt is timestamp;
+    }
+
+    match /broadcasts/{broadcastId} {
+      allow read: if isAdmin();
+      allow create: if isAdminInAppBroadcastCreate();
+      allow update: if isAdminInAppBroadcastUpdate();
+      allow delete: if isAdmin();
+    }
+
+    match /adminRateLimits/{adminUid} {
+      allow read, write: if false;
+    }
+
+    // Option A: a house with no moderationStatus is a pre-moderation legacy
+    // listing and remains publicly readable. New creates must set
+    // pending/rejected/flagged. Pending/flagged/rejected stay hidden.
+    // Public list queries still cannot select "field missing" without also
+    // matching unpublished docs, so Home retries approved-only after
+    // permission-denied. Houses that still contain listing contact fields
+    // are owner/admin readable only until those fields are stripped.
+    function isPubliclyReadableHouse() {
+      return !resource.data.keys().hasAny(['moderationStatus']) ||
+        resource.data.moderationStatus == 'approved';
+    }
+
+    // Keep in sync with SENSITIVE_LISTING_CONTACT_FIELDS.
+    // Firestore cannot strip fields on read, so a public listing document
+    // that still contains these keys is not publicly readable.
+    function listingContactKeys() {
+      return [
+        'phone',
+        'whatsapp',
+        'ownerPhone',
+        'ownerWhatsApp',
+        'housePhone',
+        'houseWhatsApp',
+        'ownerEmail',
+        'phoneNumber',
+        'contactNumber',
+        'contact',
+        'mobile',
+        'email',
+        'msisdn',
+        'owner_email'
+      ];
+    }
+
+    function omitsListingContact(data) {
+      return !data.keys().hasAny(listingContactKeys());
+    }
+
+    // Privileged house readers (owner/admin) may still open legacy docs that
+    // retain contact keys so owners can strip them. Public get requires those
+    // keys to be absent. Public list cannot require missing keys without
+    // rejecting all house queries, so list still relies on write bans +
+    // client sanitize until an approved strip migration runs.
+    function canGetHouse() {
+      return isAdmin() ||
+        (isSignedIn() && resource.data.ownerId == request.auth.uid) ||
+        (
+          isPubliclyReadableHouse() &&
+          omitsListingContact(resource.data)
+        );
+    }
+
+    function canListHouse() {
+      return isAdmin() ||
+        (isSignedIn() && resource.data.ownerId == request.auth.uid) ||
+        isPubliclyReadableHouse();
     }
 
     // =================================================
     // HOUSES
     // =================================================
 
+    function houseDoesNotWriteNewSensitiveContact() {
+      return omitsListingContact(request.resource.data) ||
+        !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(listingContactKeys());
+    }
+
     match /houses/{houseId} {
-      allow read: if true;
+      allow get: if canGetHouse();
+      allow list: if canListHouse();
       allow create: if isSignedIn() &&
+        isVerifiedActive() &&
         isOwnerOrAgent() &&
-        request.resource.data.ownerId == request.auth.uid;
-      allow update, delete: if isSignedIn() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.moderationStatus in ['pending', 'rejected', 'flagged'] &&
+        omitsListingContact(request.resource.data);
+      allow update: if (
+        (
+          isSignedIn() &&
+          isVerifiedActive() &&
+          isOwnerOrAgent() &&
+          resource.data.ownerId == request.auth.uid &&
+          request.resource.data.ownerId == resource.data.ownerId &&
+          listingModerationUpdateAllowed()
+        ) || adminListingUpdateAllowed()
+      ) && houseDoesNotWriteNewSensitiveContact();
+      allow delete: if isSignedIn() &&
+        isVerifiedActive() &&
         isOwnerOrAgent() &&
         resource.data.ownerId == request.auth.uid;
+    }
+
+    // =================================================
+    // REPORTS
+    // =================================================
+
+    match /reports/{reportId} {
+      allow get: if isAdmin() || (
+        isSignedIn() && (
+          (
+            resource == null &&
+            reportId.matches('.*__' + request.auth.uid)
+          ) ||
+          resource.data.reporterId == request.auth.uid
+        )
+      );
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        isVerifiedActive() &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.propertyId is string &&
+        request.resource.data.reason is string &&
+        request.resource.data.status == 'open' &&
+        reportId == request.resource.data.propertyId + '__' + request.auth.uid;
+      allow update: if isAdmin() &&
+        request.resource.data.reporterId == resource.data.reporterId &&
+        request.resource.data.propertyId == resource.data.propertyId &&
+        request.resource.data.status in ['open', 'reviewing', 'resolved', 'dismissed'] &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'reviewedAt', 'reviewedBy']);
+      allow delete: if false;
+    }
+
+    match /moderationReviews/{reviewId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() &&
+        request.resource.data.adminUid == request.auth.uid &&
+        request.resource.data.propertyId is string;
+      allow update: if isAdmin();
+      allow delete: if false;
     }
 
     // =================================================
@@ -94,6 +516,7 @@ service cloud.firestore {
       allow read: if isSignedIn() &&
         resource.data.userId == request.auth.uid;
       allow create: if isSignedIn() &&
+        isVerifiedActive() &&
         request.resource.data.userId == request.auth.uid;
       allow delete: if isSignedIn() &&
         resource.data.userId == request.auth.uid;
@@ -104,19 +527,98 @@ service cloud.firestore {
     // REQUESTS
     // =================================================
 
-    match /requests/{requestId} {
-      allow read: if isSignedIn() && (
+    function ownerCoversRequestRegion() {
+      let coverage = get(
+        /databases/$(database)/documents/listingCoverage/$(request.auth.uid + '__' + resource.data.region)
+      ).data;
+      let provingHouse = get(
+        /databases/$(database)/documents/houses/$(coverage.houseId)
+      ).data;
+      return isVerifiedActive() &&
+        isOwnerOrAgent() &&
+        resource.data.region is string &&
+        resource.data.region.size() > 0 &&
+        coverage.ownerId == request.auth.uid &&
+        coverage.region == resource.data.region &&
+        provingHouse.ownerId == request.auth.uid &&
+        provingHouse.region == resource.data.region &&
+        listingIsApproved(provingHouse);
+    }
+
+    function canReadRequest() {
+      return isSignedIn() && (
         resource.data.tenantId == request.auth.uid ||
-        isOwnerOrAgent()
+        ownerCoversRequestRegion() ||
+        isAdmin()
       );
+    }
+
+    function requestOmitsTenantContact() {
+      return !('tenantEmail' in request.resource.data) &&
+        !('tenantPhone' in request.resource.data);
+    }
+
+    function requestContactFieldsUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['tenantEmail', 'tenantPhone']);
+    }
+
+    match /listingCoverage/{coverageId} {
+      allow read: if isSignedIn() &&
+        resource.data.ownerId == request.auth.uid;
+
       allow create: if isSignedIn() &&
-        request.resource.data.tenantId == request.auth.uid;
+        isVerifiedActive() &&
+        isOwnerOrAgent() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.region is string &&
+        request.resource.data.region.size() > 0 &&
+        request.resource.data.houseId is string &&
+        request.resource.data.houseId.size() > 0 &&
+        coverageId == request.auth.uid + '__' + request.resource.data.region &&
+        exists(/databases/$(database)/documents/houses/$(request.resource.data.houseId)) &&
+        get(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.ownerId == request.auth.uid &&
+        get(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.region == request.resource.data.region &&
+        listingIsApproved(
+          get(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data
+        );
+
       allow update: if isSignedIn() &&
+        isVerifiedActive() &&
+        isOwnerOrAgent() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.region == resource.data.region &&
+        coverageId == request.auth.uid + '__' + resource.data.region &&
+        request.resource.data.houseId is string &&
+        request.resource.data.houseId.size() > 0 &&
+        exists(/databases/$(database)/documents/houses/$(request.resource.data.houseId)) &&
+        get(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.ownerId == request.auth.uid &&
+        get(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.region == resource.data.region &&
+        listingIsApproved(
+          get(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data
+        );
+
+      allow delete: if isSignedIn() &&
+        isVerifiedActive() &&
+        resource.data.ownerId == request.auth.uid;
+    }
+
+    match /requests/{requestId} {
+      allow read: if canReadRequest();
+      allow create: if isSignedIn() &&
+        isVerifiedActive() &&
+        request.resource.data.tenantId == request.auth.uid &&
+        request.resource.data.region is string &&
+        request.resource.data.region.size() > 0 &&
+        requestOmitsTenantContact();
+      allow update: if isSignedIn() &&
+        isVerifiedActive() &&
+        resource.data.tenantId == request.auth.uid &&
+        request.resource.data.tenantId == resource.data.tenantId &&
+        requestContactFieldsUnchanged();
+      allow delete: if isSignedIn() &&
         resource.data.tenantId == request.auth.uid;
-      allow delete: if isSignedIn() && (
-        resource.data.tenantId == request.auth.uid ||
-        isOwnerOrAgent()
-      );
     }
 
     // =================================================
@@ -124,16 +626,60 @@ service cloud.firestore {
     // =================================================
 
     match /requestResponses/{responseId} {
-      allow read: if isSignedIn() &&
-        (resource.data.tenantId == request.auth.uid ||
-         resource.data.ownerId == request.auth.uid);
-      allow create, update: if isSignedIn() &&
-        isOwnerOrAgent() &&
-        request.resource.data.ownerId == request.auth.uid;
-      allow delete: if isSignedIn() &&
-        (resource.data.tenantId == request.auth.uid ||
-         resource.data.ownerId == request.auth.uid);
-    }
+
+  allow read: if isSignedIn() &&
+    (
+      resource.data.tenantId == request.auth.uid ||
+      resource.data.ownerId == request.auth.uid
+    );
+
+  function requestResponseOmitsListingContact() {
+    return omitsListingContact(request.resource.data);
+  }
+
+  function requestResponseDoesNotWriteNewSensitiveContact() {
+    return omitsListingContact(request.resource.data) ||
+      !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(listingContactKeys());
+  }
+
+  allow create: if isSignedIn() &&
+    isVerifiedActive() &&
+    isOwnerOrAgent() &&
+    request.resource.data.ownerId == request.auth.uid &&
+    request.resource.data.tenantId is string &&
+    request.resource.data.requestId is string &&
+    request.resource.data.houseId is string &&
+    requestResponseOmitsListingContact() &&
+    responseId == request.resource.data.requestId + '_' + request.auth.uid &&
+    exists(/databases/$(database)/documents/requests/$(request.resource.data.requestId)) &&
+    exists(/databases/$(database)/documents/houses/$(request.resource.data.houseId)) &&
+    get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.tenantId ==
+      request.resource.data.tenantId &&
+    get(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.ownerId ==
+      request.auth.uid &&
+    listingIsApproved(
+      get(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data
+    ) &&
+    get(/databases/$(database)/documents/houses/$(request.resource.data.houseId)).data.region ==
+      get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.region;
+
+  allow update: if isSignedIn() &&
+    isVerifiedActive() &&
+    isOwnerOrAgent() &&
+    resource.data.ownerId == request.auth.uid &&
+    request.resource.data.ownerId == resource.data.ownerId &&
+    request.resource.data.tenantId == resource.data.tenantId &&
+    request.resource.data.requestId == resource.data.requestId &&
+    request.resource.data.houseId == resource.data.houseId &&
+    requestResponseDoesNotWriteNewSensitiveContact();
+
+  allow delete: if isSignedIn() &&
+    (
+      resource.data.tenantId == request.auth.uid ||
+      resource.data.ownerId == request.auth.uid
+    );
+}
 
     // =================================================
     // REVIEWS
@@ -142,8 +688,14 @@ service cloud.firestore {
     match /reviews/{reviewId} {
       allow read: if true;
       allow create: if isSignedIn() &&
+        isVerifiedActive() &&
         request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isSignedIn() &&
+      allow update: if isSignedIn() &&
+        isVerifiedActive() &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == resource.data.userId;
+      allow delete: if isSignedIn() &&
+        isVerifiedActive() &&
         resource.data.userId == request.auth.uid;
     }
 
@@ -151,17 +703,82 @@ service cloud.firestore {
     // NOTIFICATIONS
     // =================================================
 
+    function isAdminBroadcastNotificationCreate(notificationId) {
+      return isAdmin() &&
+        request.resource.data.keys().hasOnly([
+          'userId', 'title', 'message', 'type', 'read', 'source',
+          'broadcastId', 'createdAt'
+        ]) &&
+        request.resource.data.source == 'admin_broadcast' &&
+        request.resource.data.type in ['info', 'success', 'warning', 'important'] &&
+        request.resource.data.read == false &&
+        request.resource.data.userId is string &&
+        request.resource.data.userId.size() > 0 &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() > 0 &&
+        request.resource.data.title.size() <= 80 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 500 &&
+        request.resource.data.broadcastId is string &&
+        request.resource.data.broadcastId.size() > 0 &&
+        request.resource.data.createdAt is timestamp &&
+        notificationId == request.resource.data.broadcastId + '__' +
+          request.resource.data.userId &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.userId));
+    }
+
+    function isAdminBroadcastNotificationUpdate() {
+      return isAdmin() &&
+        resource.data.get('source', '') == 'admin_broadcast' &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.source == resource.data.source &&
+        request.resource.data.broadcastId == resource.data.broadcastId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.read == resource.data.read &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() > 0 &&
+        request.resource.data.title.size() <= 80 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 500 &&
+        request.resource.data.type in ['info', 'success', 'warning', 'important'] &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['title', 'message', 'type']);
+    }
+
     match /notifications/{notificationId} {
-      allow read: if isSignedIn() &&
-        resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() &&
-        resource.data.userId == request.auth.uid &&
-        request.resource.data.userId == resource.data.userId;
-      allow create: if isSignedIn() && (
-        request.resource.data.userId == request.auth.uid ||
-        isValidOfferNotification()
+      allow read: if (
+        isSignedIn() &&
+        resource.data.userId == request.auth.uid
+      ) || (
+        isAdmin() &&
+        resource.data.get('source', '') == 'admin_broadcast'
       );
-      allow delete: if false;
+      allow update: if (
+        isSignedIn() &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['read'])
+      ) || isAdminBroadcastNotificationUpdate();
+      allow create: if isSignedIn() &&
+        isVerifiedActive() && (
+        (
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.get('type', '') != 'offer' &&
+          request.resource.data.get('source', '') != 'admin_broadcast'
+        ) ||
+        isValidOfferNotification() ||
+        isAdminBroadcastNotificationCreate(notificationId)
+      );
+      allow delete: if (
+        isSignedIn() &&
+        resource.data.userId == request.auth.uid
+      ) || (
+        isAdmin() &&
+        resource.data.get('source', '') == 'admin_broadcast'
+      );
     }
 
     // =================================================
@@ -172,15 +789,23 @@ service cloud.firestore {
       allow read: if isConversationParticipantData(resource.data);
 
       allow create: if isSignedIn() &&
+        isVerifiedActive() &&
         isConversationParticipantData(request.resource.data) &&
         request.resource.data.houseId is string &&
+        request.resource.data.houseId.size() > 0 &&
         request.resource.data.ownerId is string &&
-        request.resource.data.tenantId is string &&
-        request.resource.data.ownerId != request.resource.data.tenantId;
+        conversationCounterpartiesValid(request.resource.data) &&
+        conversationMatchesCanonicalId(conversationId, request.resource.data) &&
+        conversationHouseOwnerMatches(request.resource.data) &&
+        publisherMayStartForeignListingChat(request.resource.data.ownerId);
 
       allow update: if isConversationParticipantData(resource.data) &&
+        isVerifiedActive() &&
         immutableConversationKeys() &&
-        isConversationParticipantData(request.resource.data);
+        isConversationParticipantData(request.resource.data) &&
+        conversationCounterpartiesValid(request.resource.data) &&
+        conversationCreatedAtPreserved() &&
+        conversationLastMessageTimeAllowed();
 
       allow delete: if false;
 
@@ -188,28 +813,297 @@ service cloud.firestore {
         allow read: if isConversationParticipantById(conversationId);
 
         allow create: if isConversationParticipantById(conversationId) &&
+          isVerifiedActive() &&
           request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() <= 4000 &&
           (
             request.resource.data.receiverId ==
               conversationData(conversationId).ownerId ||
             request.resource.data.receiverId ==
-              conversationData(conversationId).tenantId
+              conversationData(conversationId).get('tenantId', '') ||
+            request.resource.data.receiverId ==
+              conversationData(conversationId).get('agentId', '')
           ) &&
           request.resource.data.receiverId != request.auth.uid &&
+          request.resource.data.receiverId != '' &&
           request.resource.data.houseId ==
             conversationData(conversationId).houseId;
 
         allow update: if isConversationParticipantById(conversationId) &&
-          (
-            resource.data.senderId == request.auth.uid ||
-            resource.data.receiverId == request.auth.uid
-          ) &&
+          isVerifiedActive() &&
           request.resource.data.senderId == resource.data.senderId &&
           request.resource.data.receiverId == resource.data.receiverId &&
-          request.resource.data.houseId == resource.data.houseId;
+          request.resource.data.houseId == resource.data.houseId &&
+          request.resource.data.get('createdAt', '') == resource.data.get('createdAt', '') &&
+          request.resource.data.get('imageUrl', '') == resource.data.get('imageUrl', '') &&
+          (
+            (
+              resource.data.senderId == request.auth.uid &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['text', 'edited', 'editedAt', 'deletedFor'])
+            ) ||
+            (
+              resource.data.receiverId == request.auth.uid &&
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['read', 'deletedFor'])
+            )
+          );
 
         allow delete: if false;
       }
     }
+
+    // =================================================
+    // HOME CMS
+    // =================================================
+
+    function homeConfigKeysValid() {
+      return request.resource.data.keys().hasOnly([
+        'heroEnabled', 'heroTitleEn', 'heroTitleSw', 'heroSubtitleEn', 'heroSubtitleSw',
+        'featuredEnabled', 'latestEnabled', 'announcementEnabled', 'updatedAt', 'updatedBy'
+      ]) &&
+        request.resource.data.heroEnabled is bool &&
+        request.resource.data.featuredEnabled is bool &&
+        request.resource.data.latestEnabled is bool &&
+        request.resource.data.announcementEnabled is bool &&
+        request.resource.data.heroTitleEn is string &&
+        request.resource.data.heroTitleEn.size() <= 80 &&
+        request.resource.data.heroTitleSw is string &&
+        request.resource.data.heroTitleSw.size() <= 80 &&
+        request.resource.data.heroSubtitleEn is string &&
+        request.resource.data.heroSubtitleEn.size() <= 220 &&
+        request.resource.data.heroSubtitleSw is string &&
+        request.resource.data.heroSubtitleSw.size() <= 220 &&
+        request.resource.data.updatedBy == request.auth.uid;
+    }
+
+    function announcementKeysValid() {
+      return request.resource.data.keys().hasOnly([
+        'enabled', 'titleEn', 'titleSw', 'messageEn', 'messageSw', 'type',
+        'startAt', 'endAt', 'updatedAt', 'updatedBy'
+      ]) &&
+        request.resource.data.enabled is bool &&
+        request.resource.data.titleEn is string &&
+        request.resource.data.titleEn.size() <= 80 &&
+        request.resource.data.titleSw is string &&
+        request.resource.data.titleSw.size() <= 80 &&
+        request.resource.data.messageEn is string &&
+        request.resource.data.messageEn.size() <= 300 &&
+        request.resource.data.messageSw is string &&
+        request.resource.data.messageSw.size() <= 300 &&
+        request.resource.data.type in ['info', 'success', 'warning', 'important'] &&
+        request.resource.data.updatedBy == request.auth.uid;
+    }
+
+    function featuredKeysValid() {
+      return request.resource.data.keys().hasOnly([
+        'houseIds', 'enabled', 'updatedAt', 'updatedBy'
+      ]) &&
+        request.resource.data.enabled is bool &&
+        request.resource.data.houseIds is list &&
+        request.resource.data.houseIds.size() <= 12 &&
+        request.resource.data.updatedBy == request.auth.uid;
+    }
+
+    function advertisementWriteValid() {
+      return request.resource.data.titleEn is string &&
+        request.resource.data.titleEn.size() <= 80 &&
+        request.resource.data.titleSw is string &&
+        request.resource.data.titleSw.size() <= 80 &&
+        request.resource.data.descriptionEn is string &&
+        request.resource.data.descriptionEn.size() <= 220 &&
+        request.resource.data.descriptionSw is string &&
+        request.resource.data.descriptionSw.size() <= 220 &&
+        request.resource.data.imageUrl is string &&
+        request.resource.data.imageUrl.size() <= 500 &&
+        (request.resource.data.imageUrl == '' ||
+          request.resource.data.imageUrl.matches('^https://.*')) &&
+        request.resource.data.targetUrl is string &&
+        request.resource.data.targetUrl.matches('^https://.*') &&
+        request.resource.data.buttonTextEn is string &&
+        request.resource.data.buttonTextSw is string &&
+        request.resource.data.enabled is bool &&
+        request.resource.data.priority is number &&
+        request.resource.data.priority >= 0 &&
+        request.resource.data.priority <= 100 &&
+        request.resource.data.placement in ['hero_banner', 'home_banner', 'announcement_card'] &&
+        request.resource.data.createdBy is string;
+    }
+
+    match /appConfig/{configId} {
+      allow read: if isAdmin() ||
+        configId in ['home', 'announcement', 'featuredProperties', 'paymentSettings'];
+      allow create, update: if isAdmin() && (
+        (configId in ['home', 'homeDraft'] && homeConfigKeysValid()) ||
+        (configId in ['announcement', 'announcementDraft'] && announcementKeysValid()) ||
+        (configId == 'featuredProperties' && featuredKeysValid())
+      );
+      allow delete: if isAdmin() &&
+        configId in ['homeDraft', 'announcementDraft', 'announcement', 'featuredProperties'];
+    }
+
+    // =================================================
+    // PAYMENTS / SUBSCRIPTIONS
+    // Client writes are denied. Admin SDK / callables write.
+    // =================================================
+
+    match /payments/{paymentId} {
+      allow get, list: if isAdmin() || (
+        isSignedIn() && resource.data.tenantId == request.auth.uid
+      );
+      allow create, update, delete: if false;
+    }
+
+    match /subscriptions/{tenantId} {
+      allow get: if isSelf(tenantId) || isAdmin();
+      allow list: if isAdmin() || (
+        isSignedIn() && resource.data.tenantId == request.auth.uid
+      );
+      allow create, update, delete: if false;
+    }
+
+    function paymentEnforcementEnabled() {
+      return exists(/databases/$(database)/documents/appConfig/paymentSettings) &&
+        get(/databases/$(database)/documents/appConfig/paymentSettings)
+          .data.get('enforcementEnabled', false) == true;
+    }
+
+    function listingOwnerForContact(houseId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/houses/$(houseId)) &&
+        get(/databases/$(database)/documents/houses/$(houseId)).data.ownerId ==
+          request.auth.uid;
+    }
+
+    function hasActiveSubscriptionEntitlement() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/subscriptions/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/subscriptions/$(request.auth.uid))
+          .data.status == 'ACTIVE' &&
+        get(/databases/$(database)/documents/subscriptions/$(request.auth.uid))
+          .data.expiresAt is timestamp &&
+        get(/databases/$(database)/documents/subscriptions/$(request.auth.uid))
+          .data.expiresAt > request.time &&
+        get(/databases/$(database)/documents/subscriptions/$(request.auth.uid))
+          .data.paymentId is string &&
+        get(/databases/$(database)/documents/subscriptions/$(request.auth.uid))
+          .data.paymentId.size() > 0;
+    }
+
+    function isPublisherRole() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        isOwnerOrAgent();
+    }
+
+    function publisherMayStartForeignListingChat(listingOwnerId) {
+      return !isPublisherRole() ||
+        request.auth.uid == listingOwnerId ||
+        hasActiveSubscriptionEntitlement();
+    }
+
+    function canGetListingContact(houseId) {
+      return isAdmin() ||
+        listingOwnerForContact(houseId) ||
+        hasActiveSubscriptionEntitlement() ||
+        (
+          !paymentEnforcementEnabled() &&
+          !isPublisherRole()
+        );
+    }
+
+    match /listingContacts/{houseId} {
+      allow get: if canGetListingContact(houseId);
+      allow list: if false;
+      allow create, update: if isVerifiedActive() &&
+        isOwnerOrAgent() &&
+        listingOwnerForContact(houseId) &&
+        request.resource.data.keys().hasOnly(['phone', 'whatsapp', 'updatedAt']) &&
+        request.resource.data.phone is string &&
+        request.resource.data.whatsapp is string;
+      allow delete: if false;
+    }
+
+    function advertisementPubliclyReadable() {
+      return resource.data.enabled == true &&
+        (
+          !resource.data.keys().hasAny(['startAt']) ||
+          resource.data.startAt == null ||
+          resource.data.startAt <= request.time
+        ) &&
+        (
+          !resource.data.keys().hasAny(['endAt']) ||
+          resource.data.endAt == null ||
+          resource.data.endAt >= request.time
+        );
+    }
+
+    match /advertisements/{adId} {
+      allow get: if isAdmin() || advertisementPubliclyReadable();
+      allow list: if isAdmin() || resource.data.enabled == true;
+      allow create: if isAdmin() &&
+        advertisementWriteValid() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.keys().hasOnly([
+          'titleEn', 'titleSw', 'descriptionEn', 'descriptionSw', 'imageUrl',
+          'buttonTextEn', 'buttonTextSw', 'targetUrl', 'enabled', 'startAt',
+          'endAt', 'priority', 'placement', 'createdAt', 'updatedAt', 'createdBy'
+        ]);
+      allow update: if isAdmin() &&
+        advertisementWriteValid() &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly([
+            'titleEn', 'titleSw', 'descriptionEn', 'descriptionSw', 'imageUrl',
+            'buttonTextEn', 'buttonTextSw', 'targetUrl', 'enabled', 'startAt',
+            'endAt', 'priority', 'placement', 'updatedAt'
+          ]);
+      allow delete: if isAdmin();
+    }
+
+    // =================================================
+    // PAGE APPEARANCE
+    // Public pages may read known docs. Only the admin ID token
+    // claim may create or update them. Clients cannot delete.
+    // =================================================
+
+    function isAppearancePageId(pageId) {
+      return pageId in [
+        'home', 'browse', 'about', 'contact', 'login',
+        'register', 'tenant', 'owner', 'agent'
+      ];
+    }
+
+    function appearanceKeysValid() {
+      return request.resource.data.keys().hasOnly([
+        'enabled', 'imageUrl', 'overlay', 'title', 'subtitle',
+        'updatedAt', 'updatedBy'
+      ]) &&
+        request.resource.data.enabled is bool &&
+        request.resource.data.imageUrl is string &&
+        request.resource.data.imageUrl.size() <= 500 &&
+        (request.resource.data.imageUrl == '' ||
+          request.resource.data.imageUrl.matches('^https://.*')) &&
+        request.resource.data.overlay is number &&
+        request.resource.data.overlay >= 0 &&
+        request.resource.data.overlay <= 100 &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() <= 80 &&
+        request.resource.data.subtitle is string &&
+        request.resource.data.subtitle.size() <= 220 &&
+        request.resource.data.updatedBy == request.auth.uid;
+    }
+
+    match /pageAppearance/{pageId} {
+      allow get: if isAppearancePageId(pageId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isAppearancePageId(pageId) &&
+        appearanceKeysValid();
+      allow delete: if false;
+    }
+
   }
 }

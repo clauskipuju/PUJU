@@ -1,0 +1,361 @@
+.admin-shell {
+  min-height: 100svh;
+  background:
+    radial-gradient(circle at 8% -10%, rgba(79, 70, 229, 0.28), transparent 34%),
+    radial-gradient(circle at 92% 0%, rgba(14, 165, 233, 0.16), transparent 30%),
+    linear-gradient(180deg, #0f172a 0%, #1e1b4b 42%, #0f172a 100%);
+  color: #e2e8f0;
+}
+
+.admin-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 16px clamp(12px, 3vw, 28px);
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  backdrop-filter: blur(14px);
+}
+
+.admin-brand {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-nav a,
+.admin-topbar a.admin-home {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: #e2e8f0;
+  text-decoration: none;
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.08);
+}
+
+.admin-nav a.is-active {
+  background: #4f46e5;
+  border-color: transparent;
+}
+
+.admin-main {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(16px, 3vw, 28px);
+  box-sizing: border-box;
+}
+
+.admin-title {
+  margin: 0 0 8px;
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+}
+
+.admin-kicker {
+  color: #a5b4fc;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 20px 0 28px;
+}
+
+.admin-stat,
+.admin-table-card,
+.admin-user-card {
+  background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(15,23,42,.35));
+  border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 18px 40px rgba(15,23,42,.24), inset 0 1px 0 rgba(255,255,255,.18);
+  backdrop-filter: blur(12px);
+  border-radius: 18px;
+  padding: 16px;
+}
+
+.admin-stat h3 {
+  margin: 0;
+  font-size: 13px;
+  color: #c7d2fe;
+}
+
+.admin-stat p {
+  margin: 8px 0 0;
+  font-size: 1.7rem;
+  font-weight: 800;
+}
+
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.admin-toolbar input,
+.admin-toolbar select {
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(15,23,42,.35);
+  color: #fff;
+  padding: 8px 12px;
+  flex: 1 1 180px;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.admin-table th,
+.admin-table td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  font-size: 14px;
+}
+
+.admin-table a {
+  color: #a5b4fc;
+}
+
+.admin-pager {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.admin-user-list {
+  display: none;
+}
+
+.admin-confirm {
+  position: fixed;
+  inset: 0;
+  background: rgba(15,23,42,.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 40;
+}
+
+.admin-confirm-card {
+  max-width: 460px;
+  width: 100%;
+}
+
+.admin-payment-banner {
+  color: #fde68a;
+  font-weight: 700;
+  max-width: 720px;
+}
+
+.admin-payment-form {
+  display: grid;
+  gap: 12px;
+  max-width: 520px;
+  margin: 20px 0 28px;
+}
+
+.admin-payment-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  color: #e2e8f0;
+  font-weight: 700;
+}
+
+.admin-payment-toggle input,
+.admin-payment-toggle select {
+  min-height: 40px;
+  min-width: 140px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.16);
+  background: rgba(15,23,42,.45);
+  color: #f8fafc;
+  padding: 8px 10px;
+}
+
+.admin-payment-save {
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.admin-payment-section {
+  margin: 28px 0;
+}
+
+.admin-payment-section h2 {
+  margin: 0 0 14px;
+  font-size: 1.15rem;
+}
+
+.admin-payment-status {
+  display: inline-block;
+  margin: 0 0 16px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde68a;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.admin-payment-message {
+  color: #bfdbfe;
+  font-weight: 700;
+}
+
+.admin-switch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.admin-switch-card,
+.admin-switch-card--kill {
+  background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(15,23,42,.35));
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 18px;
+  padding: 16px;
+}
+
+.admin-switch-card--kill {
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.admin-switch-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.admin-switch-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.admin-switch-card p {
+  color: #cbd5e1;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-switch-card select,
+.admin-payment-reason {
+  width: 100%;
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.16);
+  background: rgba(15,23,42,.45);
+  color: #f8fafc;
+  padding: 8px 10px;
+}
+
+.admin-payment-reason {
+  margin-top: 12px;
+  resize: vertical;
+}
+
+.admin-switch-state {
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.admin-switch-state--on {
+  background: rgba(34, 197, 94, 0.2);
+  color: #86efac;
+}
+
+.admin-switch-state--off {
+  background: rgba(148, 163, 184, 0.2);
+  color: #e2e8f0;
+}
+
+.admin-status-pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.admin-status-pill--ok {
+  background: rgba(34, 197, 94, 0.2);
+  color: #86efac;
+}
+
+.admin-status-pill--warn {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde68a;
+}
+
+.admin-status-pill--bad {
+  background: rgba(248, 113, 113, 0.2);
+  color: #fecaca;
+}
+
+.admin-status-pill--muted,
+.admin-status-pill--neutral {
+  background: rgba(148, 163, 184, 0.18);
+  color: #e2e8f0;
+}
+
+.admin-link-btn {
+  background: none;
+  border: 0;
+  color: #a5b4fc;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.admin-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 16px;
+}
+
+.admin-payment-note {
+  color: #fde68a;
+  font-weight: 700;
+}
+
+@media (max-width: 800px) {
+  .admin-table-wrap {
+    display: none;
+  }
+
+  .admin-user-list {
+    display: grid;
+    gap: 12px;
+  }
+}

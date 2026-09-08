@@ -1,11 +1,35 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { createUserWithEmailAndPassword } from "firebase/auth";
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+} from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { useLanguage } from "../context/LanguageContext";
+import { usePageAppearance } from "../context/PageAppearanceContext";
+import {
+  getFirebaseUserMessage,
+  logFirebaseError,
+} from "../utils/firebaseError";
+import { appearanceBackgroundStyle } from "../utils/cms/pageAppearance";
+import { MIN_PASSWORD_LENGTH } from "../utils/accountSecurity";
+import { getRegionNames } from "../data/tanzaniaLocations";
+import {
+  buildVerificationActionCodeSettings,
+  sendVerificationEmailForUser,
+  validateRegistration,
+} from "../utils/emailVerification";
+import {
+  finishClaimingSession,
+  generateSessionId,
+  startClaimingSession,
+} from "../utils/session";
 
 function Register() {
   const navigate = useNavigate();
+  const { t, language } = useLanguage();
+  const registerAppearance = usePageAppearance("register");
 
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -19,71 +43,135 @@ function Register() {
   const handleRegister = async (e) => {
     e.preventDefault();
 
-    if (password !== confirmPassword) {
-      alert("Password hazifanani.");
+    const validation = validateRegistration({
+      email,
+      password,
+      confirmPassword,
+      role,
+    });
+
+    if (!validation.ok) {
+      const reasons = {
+        invalid_email: t("register.invalidEmail"),
+        invalid_role: t("register.invalidRole"),
+        password_short: t("register.passwordShort"),
+        password_mismatch: t("register.passwordMismatch"),
+      };
+      alert(reasons[validation.reason] || t("register.fail"));
       return;
     }
 
     try {
-      const userCredential =
-        await createUserWithEmailAndPassword(
-          auth,
-          email,
-          password
-        );
+      const userCredential = await createUserWithEmailAndPassword(
+        auth,
+        validation.email,
+        password
+      );
 
       const user = userCredential.user;
+      const sendResult = await sendVerificationEmailForUser(
+        user,
+        sendEmailVerification,
+        buildVerificationActionCodeSettings({
+          envOrigin: import.meta.env.VITE_AUTH_CONTINUE_ORIGIN,
+          windowOrigin: window.location.origin,
+        })
+      );
+      if (!sendResult.ok) {
+        logFirebaseError("Register.sendEmailVerification", sendResult.error);
+      }
 
-      await setDoc(doc(db, "users", user.uid), {
-        uid: user.uid,
-        fullName,
-        phone,
-        email,
-        region,
-        role,
-        createdAt: new Date(),
+      const sessionId = generateSessionId();
+      startClaimingSession(user.uid, sessionId);
+
+      try {
+        await setDoc(doc(db, "users", user.uid), {
+          uid: user.uid,
+          fullName: String(fullName || "").trim(),
+          phone: String(phone || "").trim(),
+          email: validation.email,
+          region,
+          role: validation.role,
+          language,
+          accountStatus: "active",
+          activeSessionId: sessionId,
+          createdAt: new Date(),
+        });
+        await setDoc(doc(db, "userPublic", user.uid), {
+          uid: user.uid,
+          fullName: String(fullName || "").trim(),
+          role: validation.role,
+          photo: "",
+        });
+      } finally {
+        finishClaimingSession();
+      }
+
+      if (sendResult.ok) {
+        alert(t("register.verificationSent"));
+      } else {
+        alert(
+          getFirebaseUserMessage(
+            sendResult.error,
+            t("register.verificationSendFail")
+          )
+        );
+      }
+      navigate("/verify-email", {
+        state: {
+          verificationSendFailed: !sendResult.ok,
+          verificationSentAt: sendResult.ok ? Date.now() : 0,
+        },
       });
-
-      alert("Usajili umefanikiwa!");
-
-      navigate("/");
     } catch (error) {
-      alert(error.message);
+      finishClaimingSession();
+      logFirebaseError("Register.createUser", error);
+      alert(getFirebaseUserMessage(error, t("register.fail")));
     }
   };
 
   return (
     <div
       style={{
-        background: "#f5f7fa",
+        background:
+          "radial-gradient(circle at 10% 5%, rgba(37,99,235,.28), transparent 28%), radial-gradient(circle at 90% 15%, rgba(124,58,237,.22), transparent 30%), linear-gradient(135deg,#020617,#0f172a 48%,#111827)",
         minHeight: "100vh",
         display: "flex",
         justifyContent: "center",
         alignItems: "center",
+        padding: "20px",
+        overflowX: "hidden",
+        boxSizing: "border-box",
+        ...(appearanceBackgroundStyle(registerAppearance) || {}),
       }}
     >
       <form
         onSubmit={handleRegister}
         style={{
-          background: "#fff",
-          padding: "40px",
-          width: "420px",
-          borderRadius: "10px",
-          boxShadow: "0 0 10px rgba(0,0,0,0.1)",
+          background: "linear-gradient(145deg, rgba(30,41,59,.96), rgba(15,23,42,.94))",
+          padding: "clamp(20px, 5vw, 40px)",
+          width: "min(420px, 100%)",
+          maxWidth: "100%",
+          boxSizing: "border-box",
+          overflowWrap: "anywhere",
+          borderRadius: "22px",
+          boxShadow: "0 25px 55px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06)",
+          border: "1px solid rgba(148,163,184,.16)",
+          color: "#fff",
         }}
       >
-        <h1 style={{ textAlign: "center", color: "#2563eb" }}>
-          🏠 PUJU
+        <h1 style={{ textAlign: "center", color: "#60a5fa", maxWidth: "100%", overflowWrap: "anywhere", fontSize: "clamp(28px, 8vw, 2rem)" }}>
+          🏠 KIPUJU
         </h1>
 
         <h2 style={{ textAlign: "center" }}>
-          Fungua Akaunti
+          {t("register.title")}
         </h2>
 
-        <p style={{ textAlign: "center", color: "#666" }}></p>
+        <p style={{ textAlign: "center", color: "#94a3b8" }}></p>
         <input
           type="text"
-          placeholder="Jina Kamili"
+          placeholder={t("register.fullName")}
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
           style={inputStyle}
@@ -92,7 +180,7 @@ function Register() {
 
         <input
           type="text"
-          placeholder="Namba ya Simu"
+          placeholder={t("register.phone")}
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           style={inputStyle}
@@ -101,7 +189,7 @@ function Register() {
 
         <input
           type="email"
-          placeholder="Barua Pepe (Email)"
+          placeholder={t("register.email")}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           style={inputStyle}
@@ -114,13 +202,12 @@ function Register() {
           style={inputStyle}
           required
         >
-          <option value="">Chagua Mkoa</option>
-          <option>Dar es Salaam</option>
-          <option>Arusha</option>
-          <option>Dodoma</option>
-          <option>Mbeya</option>
-          <option>Mwanza</option>
-          <option>Morogoro</option>
+          <option value="">{t("register.region")}</option>
+          {getRegionNames().map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
         </select>
 
         <select
@@ -128,26 +215,28 @@ function Register() {
           onChange={(e) => setRole(e.target.value)}
           style={inputStyle}
         >
-          <option>Mpangaji</option>
-          <option>Dalali</option>
-          <option>Mmiliki wa Nyumba</option>
+          <option value="Mpangaji">{t("register.roleTenant")}</option>
+          <option value="Dalali">{t("register.roleAgent")}</option>
+          <option value="Mmiliki wa Nyumba">{t("register.roleOwner")}</option>
         </select>
 
         <input
           type={showPassword ? "text" : "password"}
-          placeholder="Password"
+          placeholder={t("register.password")}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           style={inputStyle}
+          minLength={MIN_PASSWORD_LENGTH}
           required
         />
 
         <input
           type={showPassword ? "text" : "password"}
-          placeholder="Thibitisha Password"
+          placeholder={t("register.confirmPassword")}
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           style={inputStyle}
+          minLength={MIN_PASSWORD_LENGTH}
           required
         />
 
@@ -157,7 +246,7 @@ function Register() {
             checked={showPassword}
             onChange={() => setShowPassword(!showPassword)}
           />{" "}
-          Onyesha Password
+          {t("register.showPassword")}
         </label>
 
         <button
@@ -174,16 +263,16 @@ function Register() {
             cursor: "pointer",
           }}
         >
-          Jisajili
+          {t("register.submit")}
         </button>
 
         <p style={{ marginTop: "20px", textAlign: "center" }}>
-          Tayari una akaunti?{" "}
-          <Link to="/login">Ingia</Link>
+          {t("register.hasAccount")}{" "}
+          <Link to="/login">{t("register.loginLink")}</Link>
         </p>
 
         <p style={{ textAlign: "center" }}>
-          <Link to="/">⬅ Rudi Nyumbani</Link>
+          <Link to="/">⬅ {t("register.backHome")}</Link>
         </p>
       </form>
     </div>
@@ -194,8 +283,10 @@ const inputStyle = {
   width: "100%",
   padding: "12px",
   marginTop: "15px",
-  borderRadius: "6px",
-  border: "1px solid #ccc",
+  borderRadius: "10px",
+  border: "1px solid #374151",
+  background: "#374151",
+  color: "#fff",
   boxSizing: "border-box",
 };
 

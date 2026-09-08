@@ -4,6 +4,7 @@ import {
   MenuItem,
   Button,
 } from "@mui/material";
+import { getRegionNames } from "../data/tanzaniaLocations";
 
 export default function SearchBar({
   region,
@@ -29,11 +30,11 @@ export default function SearchBar({
         sx={{ minWidth: 220 }}
       >
         <MenuItem value="">Mikoa Yote</MenuItem>
-        <MenuItem value="Dar es Salaam">Dar es Salaam</MenuItem>
-        <MenuItem value="Arusha">Arusha</MenuItem>
-        <MenuItem value="Dodoma">Dodoma</MenuItem>
-        <MenuItem value="Mbeya">Mbeya</MenuItem>
-        <MenuItem value="Mwanza">Mwanza</MenuItem>
+        {getRegionNames().map((name) => (
+          <MenuItem key={name} value={name}>
+            {name}
+          </MenuItem>
+        ))}
       </TextField>
 
       <TextField

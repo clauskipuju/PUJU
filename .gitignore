@@ -17,6 +17,25 @@ dist-ssr
 .env.*
 !.env.example
 
+# Firebase local cache
+.firebase/
+
+# Local legacy-house audit output (contains production listing IDs)
+scripts/legacy-houses-audit-report.json
+scripts/legacy-houses-audit-report.md
+scripts/listing-locations-audit-report.json
+STAGE_11F1_MIGRATION_REPORT.json
+scripts/listing-contacts-migration-report.json
+scripts/listing-contacts-privileged-audit-report.json
+scripts/listing-contacts-verified-migration-report.json
+scripts/residual-contact-strip-dry-run-report.json
+scripts/residual-contact-strip-execute-report.json
+
+# Google Cloud / Firebase Admin secrets
+*serviceAccount*.json
+*-firebase-adminsdk-*.json
+**/secrets/**
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

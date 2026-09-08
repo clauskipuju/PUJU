@@ -1,3 +1,5 @@
+import NotificationsPage from "../Notifications";
+
 export default function Notifications() {
-  return <h2>🔔 Notifications</h2>;
+  return <NotificationsPage embedded />;
 }

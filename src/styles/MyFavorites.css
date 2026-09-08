@@ -1,0 +1,27 @@
+.favorites-page {
+  padding: clamp(16px, 4vw, 40px);
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.favorites-page h1 {
+  text-align: center;
+  color: #1f3c88;
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  margin: 16px 0 28px;
+}
+
+.empty {
+  text-align: center;
+  font-size: 1rem;
+  color: #64748b;
+}
+
+.latest-lead {
+  text-align: center;
+  color: #64748b;
+  margin: -12px auto 28px;
+  max-width: 520px;
+  line-height: 1.6;
+  font-weight: 600;
+}

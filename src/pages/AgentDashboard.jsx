@@ -1,10 +1,5 @@
-function AgentDashboard() {
-  return (
-    <div style={{ padding: "30px" }}>
-      <h1>🤝 Dashboard ya Dalali</h1>
-      <p>Karibu Dalali. Hapa utasimamia nyumba zako.</p>
-    </div>
-  );
-}
+import OwnerDashboard from "./OwnerDashboard";
 
-export default AgentDashboard;
+export default function AgentDashboard() {
+  return <OwnerDashboard variant="agent" />;
+}
